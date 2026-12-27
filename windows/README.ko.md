@@ -60,6 +60,9 @@ tt-exalens는 Tenstorrent가 만든 카드 점검 도구입니다. 카드의 메
    나머지는 `pip`이 PyPI에서 받습니다: docopt, fastnumbers, prompt-toolkit, PyYAML, Pyro5, rapidyaml, sortedcontainers,
    tabulate, rich. 버전은 `ttexalens/requirements.txt`에 적힌 그대로이고, 이 파일은 원본에서 바꾸지 않았습니다.
 
+PC에 더 새 버전이 있어도 파이썬은 꼭 3.13이어야 합니다. tt-exalens가 요구하는 fastnumbers 5.1.1에 3.14와 3.15용 윈도우 꾸러미가 없습니다.
+그냥 `python`이라고 치면 다른 버전이 실행될 수 있으니 `py -3.13`을 씁니다.
+
 버전을 적지 않고 `pip install tt-exalens`라고 하지 마세요. PyPI에 있는 것은 리눅스 전용 원본입니다.
 
 ## 카드에 쓰기 전에

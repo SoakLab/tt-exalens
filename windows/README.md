@@ -57,6 +57,9 @@ do not fit the tt-umd of this port.
    `pip` takes the other packages from PyPI: docopt, fastnumbers, prompt-toolkit, PyYAML, Pyro5, rapidyaml, sortedcontainers,
    tabulate and rich, in the versions that `ttexalens/requirements.txt` names. That file is upstream's, unchanged.
 
+Python must be 3.13, also when newer versions are on the PC: fastnumbers 5.1.1, which tt-exalens asks for, has no Windows
+package for 3.14 and 3.15. `python` alone may start another version, `py -3.13` does not.
+
 Do not run `pip install tt-exalens` without the version: PyPI has upstream's packages, which are for Linux only.
 
 ## Before you use it on a card

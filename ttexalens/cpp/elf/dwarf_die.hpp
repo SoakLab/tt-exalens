@@ -23,7 +23,7 @@ namespace details {
 class DwarfInfoImpl;
 }  // namespace details
 
-class ElfSymbol;
+struct ElfSymbol;
 class DwarfCompileUnit;
 class FrameInspection;
 

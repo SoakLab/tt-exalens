@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: © 2024 Tenstorrent AI ULC
 
 # SPDX-License-Identifier: Apache-2.0
+from __future__ import annotations
+
 import datetime
 import traceback
 from typing import Sequence

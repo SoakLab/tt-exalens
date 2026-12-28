@@ -19,6 +19,8 @@ driver**. A community project, not made or supported by Tenstorrent. [한국어]
 
 ## Versions that belong together
 
+[Which parts you need](https://github.com/SoakLab/tt-wind/blob/p100-p150/docs/which.md) shows how all the Windows ports fit together.
+
 Each library names the exact version of the one below it. Mixing them breaks in ways that are hard to see, so the port
 keeps upstream's pairs, and `pip` checks them.
 

@@ -223,8 +223,10 @@ class BlackholeDramBlock(BlackholeNocBlock):
             debug_bus=DebugBusSignalStore(debug_bus_signals_initialization, self),
         )
 
+        # The top 16 MiB of the 4 GiB, from 0xFF000000, cannot be reached over the NoC (tt-metal's SoC descriptor leaves
+        # them out as well: dram_bank_size 4278190080). Safe mode refuses what is behind the end of a block.
         self.dram_bank = MemoryBlock(
-            size=4 * 1024 * 1024 * 1024,
+            size=4 * 1024 * 1024 * 1024 - 16 * 1024 * 1024,
             address=DeviceAddress(noc_address=0x00000000),
         )
 

@@ -14,11 +14,12 @@ from typing import Callable, Iterable, Sequence, TypeVar
 from tabulate import tabulate
 from ttexalens.context import Context, NocId
 from ttexalens.coordinate import OnChipCoordinate
-from ttexalens.exceptions import CoordinateTranslationError, UnsafeAccessException
+from ttexalens.exceptions import CoordinateTranslationError
 from ttexalens.firmware_telemetry import FirmwareTelemetry
 from ttexalens.hardware.arc_block import ArcBlock
 from ttexalens.hardware.noc_block import NocBlock
 from ttexalens.hardware.risc_debug import RiscDebug
+from ttexalens.pack_unpack_regfile import TensixDataFormat
 from ttexalens.hardware.tensix_registers_description import (
     TensixDebugBusDescription,
     TensixRegisterDescription,
@@ -83,6 +84,52 @@ class TensixInstructions:
 
     @staticmethod
     def TT_OP_SHIFTXB(addr_mode, rot_shift, shift_row) -> int:
+        raise NotImplementedError
+
+    @staticmethod
+    def TT_OP_SETC16(setc16_reg, setc16_value) -> int:
+        raise NotImplementedError
+
+    @staticmethod
+    def TT_OP_SETDMAREG(Payload_SigSelSize, Payload_SigSel, SetSignalsMode, RegIndex16b) -> int:
+        raise NotImplementedError
+
+    @staticmethod
+    def TT_OP_STOREIND(MemHierSel, SizeSel, RegSizeSel, OffsetIndex, AutoIncSpec, DataRegIndex, AddrRegIndex) -> int:
+        raise NotImplementedError
+
+    @staticmethod
+    def TT_OP_SEMINIT(max_value, init_value, sem_sel) -> int:
+        raise NotImplementedError
+
+    @staticmethod
+    def TT_OP_SEMPOST(sem_sel) -> int:
+        raise NotImplementedError
+
+    @staticmethod
+    def TT_OP_SEMGET(sem_sel) -> int:
+        raise NotImplementedError
+
+    @staticmethod
+    def TT_OP_SEMWAIT(stall_res, sem_sel, wait_sem_cond) -> int:
+        raise NotImplementedError
+
+    @staticmethod
+    def TT_OP_ELWADD(clear_dvalid, dest_accum_en, instr_mod19, addr_mode, dst) -> int:
+        raise NotImplementedError
+
+    @staticmethod
+    def TT_OP_SFPLOADI(lreg_ind, instr_mod0, imm16) -> int:
+        raise NotImplementedError
+
+    @staticmethod
+    def TT_OP_UNPACR_NOP(*args) -> int:
+        # Blackhole and Wormhole encode UNPACR_NOP with different operands.
+        raise NotImplementedError
+
+    @staticmethod
+    def TT_OP_PACR(*args) -> int:
+        # Blackhole and Wormhole encode PACR with different operands.
         raise NotImplementedError
 
 
@@ -156,7 +203,6 @@ class Device:
         self._context = context
         self._umd_device = umd_device
         self._soc_descriptor = umd_device.soc_descriptor
-        self._has_jtag = umd_device.is_jtag_capable
         self.is_local = umd_device.is_mmio_capable
         self._init_coordinate_systems()
 
@@ -234,60 +280,6 @@ class Device:
             device for device in self._context.devices.values() if not device.is_local and device.local_device == self
         ]
 
-    def _validate_noc_access_is_safe(
-        self, location: OnChipCoordinate, addr: int, num_bytes: int, is_write: bool = False
-    ) -> None:
-        """
-        Validates that a NOC read or write operation is safe by checking if the address range is within known and accessible memory blocks.
-
-        Args:
-            location (OnChipCoordinate): OnChipCoordinate object representing the location on chip.
-            addr (int): Memory address to read from.
-            num_bytes (int): Number of bytes to read.
-            is_write (bool, optional): Whether the access is a write operation. Defaults to False which means a read operation.
-        """
-
-        noc_block = location.noc_block
-        noc_memory_map = noc_block.noc_memory_map
-
-        bytes_checked = 0
-        while bytes_checked < num_bytes:
-            curr_addr = addr + bytes_checked
-            memory_block_info = noc_memory_map.find_by_noc_address(curr_addr)
-            if not memory_block_info:
-                raise UnsafeAccessException(location, addr, num_bytes, curr_addr, is_write=is_write)
-            assert (
-                memory_block_info.memory_block.address.noc_address is not None
-            ), "Memory block found by NoC address must have a NoC address."
-
-            if not memory_block_info.is_accessible:
-                raise UnsafeAccessException(location, addr, num_bytes, curr_addr, is_write=is_write)
-
-            memory_block_end = memory_block_info.memory_block.address.noc_address + memory_block_info.memory_block.size
-            assert memory_block_end > curr_addr, "Memory block end must be greater than current address."
-
-            access_size = min(num_bytes - bytes_checked, memory_block_end - curr_addr)
-
-            if is_write:
-                safe_to_access = memory_block_info.is_safe_to_write(curr_addr, access_size)
-            else:
-                safe_to_access = memory_block_info.is_safe_to_read(curr_addr, access_size)
-
-            if not safe_to_access:
-                if self.is_blackhole() and "data_private_memory" in memory_block_info.name:
-                    raise UnsafeAccessException(
-                        location,
-                        addr,
-                        num_bytes,
-                        curr_addr,
-                        is_write=is_write,
-                        reason="Risc data private memory is marked unsafe due to potential blackhole hardware bug, see tt-exalens:#907/#908.",
-                    )
-                else:
-                    raise UnsafeAccessException(location, addr, num_bytes, curr_addr, is_write=is_write)
-
-            bytes_checked += access_size
-
     def _is_register_access(self, location: OnChipCoordinate, address: int, num_bytes: int) -> bool:
         """
         Returns True unless the whole access lies in L1 or DRAM.
@@ -322,7 +314,7 @@ class Device:
             safe_mode = self._context.safe_mode
 
         if safe_mode:
-            self._validate_noc_access_is_safe(location, address, len(buffer), is_write=False)
+            location.noc_block.noc_memory_map.validate_noc_access(location, address, len(buffer), is_write=False)
         if register_access is None:
             register_access = self._is_register_access(location, address, len(buffer))
 
@@ -363,7 +355,7 @@ class Device:
             safe_mode = self._context.safe_mode
 
         if safe_mode:
-            self._validate_noc_access_is_safe(location, address, len(data), is_write=True)
+            location.noc_block.noc_memory_map.validate_noc_access(location, address, len(data), is_write=True)
         if register_access is None:
             register_access = self._is_register_access(location, address, len(data))
 
@@ -421,8 +413,8 @@ class Device:
             noc_id = self.active_noc
         return self._umd_device.arc_msg(noc_id, msg_code, wait_for_done=wait_for_done, args=args, timeout=timeout)
 
-    def read_firmware_telemetry_entry(self, noc_id: NocId | None, telemetry_tag: int) -> int:
-        def noc_operation(noc_id: NocId) -> int:
+    def _with_firmware_telemetry_noc(self, noc_id: NocId | None, operation: Callable[[NocId], T]) -> T:
+        def noc_operation(noc_id: NocId) -> T:
             # TODO #1102: Firmware telemetry must be read over the NOC selected at initialization
             init_noc_id = self._context.init_noc_id
             if noc_id != init_noc_id:
@@ -431,11 +423,21 @@ class Device:
                     f"initialization. Using {init_noc_id} instead of {noc_id}."
                 )
                 noc_id = init_noc_id
-            return self._umd_device.read_firmware_telemetry_entry(noc_id, telemetry_tag)
+            return operation(noc_id)
 
         if noc_id is None:
             noc_id = self.active_noc
         return self._with_noc_failover(noc_operation, noc_id)
+
+    def is_firmware_telemetry_entry_available(self, noc_id: NocId | None, telemetry_tag: int) -> bool:
+        return self._with_firmware_telemetry_noc(
+            noc_id, lambda noc_id: self._umd_device.is_firmware_telemetry_entry_available(noc_id, telemetry_tag)
+        )
+
+    def read_firmware_telemetry_entry(self, noc_id: NocId | None, telemetry_tag: int) -> int:
+        return self._with_firmware_telemetry_noc(
+            noc_id, lambda noc_id: self._umd_device.read_firmware_telemetry_entry(noc_id, telemetry_tag)
+        )
 
     def get_remote_transfer_eth_core(self) -> tuple[int, int] | None:
         return self._umd_device.get_remote_transfer_eth_core()
@@ -578,6 +580,10 @@ class Device:
 
     @abstractmethod
     def get_tensix_state_type(self) -> type[TensixState]:
+        pass
+
+    @abstractmethod
+    def get_tensix_data_formats(self) -> dict[TensixDataFormat, int]:
         pass
 
     def get_block_locations(self, block_type="functional_workers") -> list[OnChipCoordinate]:

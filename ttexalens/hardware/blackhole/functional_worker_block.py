@@ -7,6 +7,7 @@ from typing import Callable
 from ttexalens.context import NocId
 from ttexalens.coordinate import OnChipCoordinate
 from ttexalens.debug_bus_signal_store import DebugBusSignalStore
+from ttexalens.debug_tensix import TensixDebug
 from ttexalens.hardware.baby_risc_info import BabyRiscInfo
 from ttexalens.hardware.blackhole.baby_risc_debug import BlackholeBabyRiscDebug
 from ttexalens.hardware.blackhole.perf_counters import initialization as perf_counters_initialization
@@ -92,6 +93,11 @@ class BlackholeFunctionalWorkerBlock(BlackholeNocBlock):
 
         # Dest size: 8 tiles, of 1024 4 bytes each
         self.dest = MemoryBlock(size=4 * 8 * 1024, address=DeviceAddress(private_address=0xFFBD8000))
+        # Config[2], ConfigDualWrite: 56 * 4 words each; ThreadConfig[3][68]: 4 bytes each (ISA layout)
+        self.config_regs = MemoryBlock(
+            size=3 * 56 * 4 * 4 + 3 * 68 * 4,
+            address=DeviceAddress(private_address=0xFFEF0000),
+        )
 
         self.brisc = BabyRiscInfo(
             risc_name="brisc",
@@ -215,6 +221,15 @@ class BlackholeFunctionalWorkerBlock(BlackholeNocBlock):
             self.get_risc_debug(self.ncrisc.risc_name, self.ncrisc.neo_id),
         ]
 
+    @property
+    def tensix_thread_count(self) -> int:
+        return 3
+
+    @cache
+    def get_tensix_debug(self, neo_id: int | None = None) -> TensixDebug | None:
+        assert neo_id == self.trisc0.neo_id, "NEO ID must match the trisc0 NEO ID."
+        return TensixDebug(self.get_risc_debug(self.trisc0.risc_name, self.trisc0.neo_id))
+
     @cache
     def get_default_risc_debug(self, neo_id: int | None = None) -> RiscDebug:
         return self.get_risc_debug(self.brisc.risc_name, self.brisc.neo_id)
@@ -236,17 +251,19 @@ class BlackholeFunctionalWorkerBlock(BlackholeNocBlock):
         raise ValueError(f"RISC debug for {risc_name} is not supported in Blackhole functional worker block.")
 
     def _update_memory_maps(self):
+        private_memory_unsafe_reason = "Risc data private memory is marked unsafe due to potential blackhole hardware bug, see tt-exalens:#907/#908."
+        trisc2_unsafe_reason = "Trisc2 debug reads are marked unsafe due to a blackhole hardware bug that returns wrong data at some addresses, see tt-exalens:#528."
         self.noc_memory_map.initialize_blocks(
             [
                 MemoryMapBlockInfo("l1", self.l1, safe_to_write=True),
                 MemoryMapBlockInfo("debug_regs", self.debug_regs, safe_to_write=True),
                 MemoryMapBlockInfo("pic_regs", self.pic_regs),
                 MemoryMapBlockInfo("riscv_pcs", self.riscv_pcs),
-                MemoryMapBlockInfo("brisc.data_private_memory", self.brisc.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("brisc").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("ncrisc.data_private_memory", self.ncrisc.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("ncrisc").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc0.data_private_memory", self.trisc0.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc0").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc1.data_private_memory", self.trisc1.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc1").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc2.data_private_memory", self.trisc2.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc2").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("brisc.data_private_memory", self.brisc.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("brisc").is_in_reset(), unsafe_reason=private_memory_unsafe_reason),  # type: ignore
+                MemoryMapBlockInfo("ncrisc.data_private_memory", self.ncrisc.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("ncrisc").is_in_reset(), unsafe_reason=private_memory_unsafe_reason),  # type: ignore
+                MemoryMapBlockInfo("trisc0.data_private_memory", self.trisc0.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc0").is_in_reset(), unsafe_reason=private_memory_unsafe_reason),  # type: ignore
+                MemoryMapBlockInfo("trisc1.data_private_memory", self.trisc1.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc1").is_in_reset(), unsafe_reason=private_memory_unsafe_reason),  # type: ignore
+                MemoryMapBlockInfo("trisc2.data_private_memory", self.trisc2.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc2").is_in_reset(), unsafe_reason=private_memory_unsafe_reason),  # type: ignore
                 MemoryMapBlockInfo("noc0_regs", self.noc0_regs),
                 MemoryMapBlockInfo("noc1_regs", self.noc1_regs),
                 MemoryMapBlockInfo("noc_overlay", self.noc_overlay),
@@ -256,89 +273,99 @@ class BlackholeFunctionalWorkerBlock(BlackholeNocBlock):
         self.brisc.memory_map.initialize_blocks(
             [
                 MemoryMapBlockInfo("l1", self.l1, safe_to_write=True),
-                MemoryMapBlockInfo("data_private_memory", self.brisc.data_private_memory, access_check=lambda: not self.get_risc_debug("brisc").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("data_private_memory", self.brisc.data_private_memory, safe_to_write=True, access_check=lambda: not self.get_risc_debug("brisc").is_in_reset()),  # type: ignore
                 MemoryMapBlockInfo("tdma_regs", self.tdma_regs, safe_to_read=False),
                 MemoryMapBlockInfo("debug_regs", self.debug_regs, safe_to_write=True),
                 MemoryMapBlockInfo("pic_regs", self.pic_regs),
                 MemoryMapBlockInfo("riscv_pcs", self.riscv_pcs),
-                MemoryMapBlockInfo("ncrisc.data_private_memory", self.ncrisc.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("ncrisc").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc0.data_private_memory", self.trisc0.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc0").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc1.data_private_memory", self.trisc1.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc1").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc2.data_private_memory", self.trisc2.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc2").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("ncrisc.data_private_memory", self.ncrisc.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("ncrisc").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("trisc0.data_private_memory", self.trisc0.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc0").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("trisc1.data_private_memory", self.trisc1.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc1").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("trisc2.data_private_memory", self.trisc2.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc2").is_in_reset()),  # type: ignore
                 MemoryMapBlockInfo("noc0_regs", self.noc0_regs),
                 MemoryMapBlockInfo("noc1_regs", self.noc1_regs),
                 MemoryMapBlockInfo("noc_overlay", self.noc_overlay),
                 MemoryMapBlockInfo(
                     "t0_gprs",
                     MemoryBlock(size=0x100, address=DeviceAddress(private_address=0xFFE00000)),
+                    safe_to_write=True,
                 ),
                 MemoryMapBlockInfo(
                     "t1_gprs",
                     MemoryBlock(size=0x100, address=DeviceAddress(private_address=0xFFE00100)),
+                    safe_to_write=True,
                 ),
                 MemoryMapBlockInfo(
                     "t2_gprs",
                     MemoryBlock(size=0x100, address=DeviceAddress(private_address=0xFFE00200)),
+                    safe_to_write=True,
                 ),
                 MemoryMapBlockInfo(
                     "t0_instruction_buffer",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE40000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "t1_instruction_buffer",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE50000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "t2_instruction_buffer",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE60000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "pcbuf0",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE80000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "pcbuf1",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE90000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "pcbuf2",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFEA0000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "mailboxes0",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC0000)),
+                    safe_to_read=False,
                 ),  # brisc
                 MemoryMapBlockInfo(
                     "mailboxes1",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC1000)),
+                    safe_to_read=False,
                 ),  # trisc0
                 MemoryMapBlockInfo(
                     "mailboxes2",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC2000)),
+                    safe_to_read=False,
                 ),  # trisc1
                 MemoryMapBlockInfo(
                     "mailboxes3",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC3000)),
+                    safe_to_read=False,
                 ),  # trisc2
-                MemoryMapBlockInfo(
-                    "config_regs",
-                    MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFEF0000)),
-                ),
+                MemoryMapBlockInfo("config_regs", self.config_regs, safe_to_write=True),
             ]
         )
 
         self.trisc0.memory_map.initialize_blocks(
             [
                 MemoryMapBlockInfo("l1", self.l1, safe_to_write=True),
-                MemoryMapBlockInfo("data_private_memory", self.trisc0.data_private_memory, access_check=lambda: not self.get_risc_debug("trisc0").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("data_private_memory", self.trisc0.data_private_memory, safe_to_write=True, access_check=lambda: not self.get_risc_debug("trisc0").is_in_reset()),  # type: ignore
                 MemoryMapBlockInfo("tdma_regs", self.tdma_regs, safe_to_read=False),
                 MemoryMapBlockInfo("debug_regs", self.debug_regs, safe_to_write=True),
                 MemoryMapBlockInfo("pic_regs", self.pic_regs),
                 MemoryMapBlockInfo("riscv_pcs", self.riscv_pcs),
-                MemoryMapBlockInfo("brisc.data_private_memory", self.brisc.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("brisc").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("ncrisc.data_private_memory", self.ncrisc.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("ncrisc").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc1.data_private_memory", self.trisc1.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc1").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc2.data_private_memory", self.trisc2.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc2").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("brisc.data_private_memory", self.brisc.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("brisc").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("ncrisc.data_private_memory", self.ncrisc.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("ncrisc").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("trisc1.data_private_memory", self.trisc1.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc1").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("trisc2.data_private_memory", self.trisc2.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc2").is_in_reset()),  # type: ignore
                 MemoryMapBlockInfo("noc0_regs", self.noc0_regs),
                 MemoryMapBlockInfo("noc1_regs", self.noc1_regs),
                 MemoryMapBlockInfo("noc_overlay", self.noc_overlay),
@@ -350,58 +377,64 @@ class BlackholeFunctionalWorkerBlock(BlackholeNocBlock):
                 MemoryMapBlockInfo(
                     "t0_gprs",
                     MemoryBlock(size=0x100, address=DeviceAddress(private_address=0xFFE00000)),
+                    safe_to_write=True,
                 ),
                 MemoryMapBlockInfo(
                     "t0_instruction_buffer",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE40000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "pcbuf",
                     MemoryBlock(size=0x4, address=DeviceAddress(private_address=0xFFE80000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "ttsync",
                     MemoryBlock(size=0x1C, address=DeviceAddress(private_address=0xFFE80004)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "semaphores",
                     MemoryBlock(size=0xFFD0, address=DeviceAddress(private_address=0xFFE80020)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "mailboxes0",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC0000)),
+                    safe_to_read=False,
                 ),  # brisc
                 MemoryMapBlockInfo(
                     "mailboxes1",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC1000)),
+                    safe_to_read=False,
                 ),  # trisc0
                 MemoryMapBlockInfo(
                     "mailboxes2",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC2000)),
+                    safe_to_read=False,
                 ),  # trisc1
                 MemoryMapBlockInfo(
                     "mailboxes3",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC3000)),
+                    safe_to_read=False,
                 ),  # trisc2
-                MemoryMapBlockInfo(
-                    "config_regs",
-                    MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFEF0000)),
-                ),
+                MemoryMapBlockInfo("config_regs", self.config_regs, safe_to_write=True),
             ]
         )
 
         self.trisc1.memory_map.initialize_blocks(
             [
                 MemoryMapBlockInfo("l1", self.l1, safe_to_write=True),
-                MemoryMapBlockInfo("data_private_memory", self.trisc1.data_private_memory, access_check=lambda: not self.get_risc_debug("trisc1").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("data_private_memory", self.trisc1.data_private_memory, safe_to_write=True, access_check=lambda: not self.get_risc_debug("trisc1").is_in_reset()),  # type: ignore
                 MemoryMapBlockInfo("tdma_regs", self.tdma_regs, safe_to_read=False),
                 MemoryMapBlockInfo("debug_regs", self.debug_regs, safe_to_write=True),
                 MemoryMapBlockInfo("pic_regs", self.pic_regs),
                 MemoryMapBlockInfo("riscv_pcs", self.riscv_pcs),
-                MemoryMapBlockInfo("brisc.data_private_memory", self.brisc.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("brisc").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("ncrisc.data_private_memory", self.ncrisc.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("ncrisc").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc0.data_private_memory", self.trisc0.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc0").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc2.data_private_memory", self.trisc2.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc2").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("brisc.data_private_memory", self.brisc.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("brisc").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("ncrisc.data_private_memory", self.ncrisc.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("ncrisc").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("trisc0.data_private_memory", self.trisc0.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc0").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("trisc2.data_private_memory", self.trisc2.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc2").is_in_reset()),  # type: ignore
                 MemoryMapBlockInfo("noc0_regs", self.noc0_regs),
                 MemoryMapBlockInfo("noc1_regs", self.noc1_regs),
                 MemoryMapBlockInfo("noc_overlay", self.noc_overlay),
@@ -413,58 +446,64 @@ class BlackholeFunctionalWorkerBlock(BlackholeNocBlock):
                 MemoryMapBlockInfo(
                     "t1_gprs",
                     MemoryBlock(size=0x100, address=DeviceAddress(private_address=0xFFE00000)),
+                    safe_to_write=True,
                 ),
                 MemoryMapBlockInfo(
                     "t1_instruction_buffer",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE40000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "pcbuf",
                     MemoryBlock(size=0x4, address=DeviceAddress(private_address=0xFFE80000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "ttsync",
                     MemoryBlock(size=0x1C, address=DeviceAddress(private_address=0xFFE80004)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "semaphores",
                     MemoryBlock(size=0xFFD0, address=DeviceAddress(private_address=0xFFE80020)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "mailboxes0",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC0000)),
+                    safe_to_read=False,
                 ),  # brisc
                 MemoryMapBlockInfo(
                     "mailboxes1",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC1000)),
+                    safe_to_read=False,
                 ),  # trisc0
                 MemoryMapBlockInfo(
                     "mailboxes2",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC2000)),
+                    safe_to_read=False,
                 ),  # trisc1
                 MemoryMapBlockInfo(
                     "mailboxes3",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC3000)),
+                    safe_to_read=False,
                 ),  # trisc2
-                MemoryMapBlockInfo(
-                    "config_regs",
-                    MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFEF0000)),
-                ),
+                MemoryMapBlockInfo("config_regs", self.config_regs, safe_to_write=True),
             ]
         )
 
         self.trisc2.memory_map.initialize_blocks(
             [
                 MemoryMapBlockInfo("l1", self.l1, safe_to_write=True),
-                MemoryMapBlockInfo("data_private_memory", self.trisc2.data_private_memory, access_check=lambda: not self.get_risc_debug("trisc2").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("data_private_memory", self.trisc2.data_private_memory, safe_to_read=lambda address, num_bytes: address % 16 + num_bytes <= 8, safe_to_write=True, access_check=lambda: not self.get_risc_debug("trisc2").is_in_reset(), unsafe_reason=trisc2_unsafe_reason),  # type: ignore
                 MemoryMapBlockInfo("tdma_regs", self.tdma_regs, safe_to_read=False),
                 MemoryMapBlockInfo("debug_regs", self.debug_regs, safe_to_write=True),
                 MemoryMapBlockInfo("pic_regs", self.pic_regs),
                 MemoryMapBlockInfo("riscv_pcs", self.riscv_pcs),
-                MemoryMapBlockInfo("brisc.data_private_memory", self.brisc.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("brisc").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("ncrisc.data_private_memory", self.ncrisc.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("ncrisc").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc0.data_private_memory", self.trisc0.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc0").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc1.data_private_memory", self.trisc1.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc1").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("brisc.data_private_memory", self.brisc.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("brisc").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("ncrisc.data_private_memory", self.ncrisc.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("ncrisc").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("trisc0.data_private_memory", self.trisc0.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc0").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("trisc1.data_private_memory", self.trisc1.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc1").is_in_reset()),  # type: ignore
                 MemoryMapBlockInfo("noc0_regs", self.noc0_regs),
                 MemoryMapBlockInfo("noc1_regs", self.noc1_regs),
                 MemoryMapBlockInfo("noc_overlay", self.noc_overlay),
@@ -476,57 +515,65 @@ class BlackholeFunctionalWorkerBlock(BlackholeNocBlock):
                 MemoryMapBlockInfo(
                     "t2_gprs",
                     MemoryBlock(size=0x100, address=DeviceAddress(private_address=0xFFE00000)),
+                    safe_to_read=lambda address, num_bytes: address % 16 + num_bytes <= 8,
+                    safe_to_write=True,
+                    unsafe_reason=trisc2_unsafe_reason,
                 ),
                 MemoryMapBlockInfo(
                     "t2_instruction_buffer",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE40000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "pcbuf",
                     MemoryBlock(size=0x4, address=DeviceAddress(private_address=0xFFE80000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "ttsync",
                     MemoryBlock(size=0x1C, address=DeviceAddress(private_address=0xFFE80004)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "semaphores",
                     MemoryBlock(size=0xFFD0, address=DeviceAddress(private_address=0xFFE80020)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "mailboxes0",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC0000)),
+                    safe_to_read=False,
                 ),  # brisc
                 MemoryMapBlockInfo(
                     "mailboxes1",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC1000)),
+                    safe_to_read=False,
                 ),  # trisc0
                 MemoryMapBlockInfo(
                     "mailboxes2",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC2000)),
+                    safe_to_read=False,
                 ),  # trisc1
                 MemoryMapBlockInfo(
                     "mailboxes3",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC3000)),
+                    safe_to_read=False,
                 ),  # trisc2
-                MemoryMapBlockInfo(
-                    "config_regs",
-                    MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFEF0000)),
-                ),
+                MemoryMapBlockInfo("config_regs", self.config_regs, safe_to_write=True),
             ]
         )
 
         self.ncrisc.memory_map.initialize_blocks(
             [
                 MemoryMapBlockInfo("l1", self.l1, safe_to_write=True),
-                MemoryMapBlockInfo("data_private_memory", self.ncrisc.data_private_memory, access_check=lambda: not self.get_risc_debug("ncrisc").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("data_private_memory", self.ncrisc.data_private_memory, safe_to_write=True, access_check=lambda: not self.get_risc_debug("ncrisc").is_in_reset()),  # type: ignore
                 MemoryMapBlockInfo("debug_regs", self.debug_regs, safe_to_write=True),
                 MemoryMapBlockInfo("pic_regs", self.pic_regs),
                 MemoryMapBlockInfo("riscv_pcs", self.riscv_pcs),
-                MemoryMapBlockInfo("brisc.data_private_memory", self.brisc.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("brisc").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc0.data_private_memory", self.trisc0.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc0").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc1.data_private_memory", self.trisc1.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc1").is_in_reset()),  # type: ignore
-                MemoryMapBlockInfo("trisc2.data_private_memory", self.trisc2.data_private_memory.just_noc_address(), access_check=lambda: not self.get_risc_debug("trisc2").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("brisc.data_private_memory", self.brisc.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("brisc").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("trisc0.data_private_memory", self.trisc0.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc0").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("trisc1.data_private_memory", self.trisc1.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc1").is_in_reset()),  # type: ignore
+                MemoryMapBlockInfo("trisc2.data_private_memory", self.trisc2.data_private_memory.just_noc_address(), safe_to_read=False, access_check=lambda: not self.get_risc_debug("trisc2").is_in_reset()),  # type: ignore
                 MemoryMapBlockInfo("noc0_regs", self.noc0_regs),
                 MemoryMapBlockInfo("noc1_regs", self.noc1_regs),
                 MemoryMapBlockInfo("noc_overlay", self.noc_overlay),

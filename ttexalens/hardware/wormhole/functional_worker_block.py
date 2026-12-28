@@ -18,6 +18,7 @@ from ttexalens.hardware.wormhole.functional_worker_debug_bus_signals import debu
 from ttexalens.hardware.wormhole.functional_worker_registers import register_map
 from ttexalens.hardware.wormhole.niu_registers import get_niu_register_base_address_callable, niu_register_map
 from ttexalens.hardware.wormhole.noc_block import WormholeNocBlock
+from ttexalens.hardware.wormhole.tensix_debug import WormholeTensixDebug
 from ttexalens.hardware.wormhole.perf_counters import initialization as perf_counters_initialization
 from ttexalens.register_store import (
     ConfigurationRegisterDescription,
@@ -87,6 +88,11 @@ class WormholeFunctionalWorkerBlock(WormholeNocBlock):
         )
         self.noc_overlay = MemoryBlock(
             size=0x40000, address=DeviceAddress(private_address=0xFFB40000, noc_address=0xFFB40000)
+        )
+        # Config[2][47 * 4] words, then ThreadConfig[3][57] 16-byte entries (ISA layout)
+        self.config_regs = MemoryBlock(
+            size=2 * 47 * 4 * 4 + 3 * 57 * 16,
+            address=DeviceAddress(private_address=0xFFEF0000),
         )
 
         self.brisc = BabyRiscInfo(
@@ -215,6 +221,15 @@ class WormholeFunctionalWorkerBlock(WormholeNocBlock):
             self.get_risc_debug(self.ncrisc.risc_name, self.ncrisc.neo_id),
         ]
 
+    @property
+    def tensix_thread_count(self) -> int:
+        return 3
+
+    @cache
+    def get_tensix_debug(self, neo_id: int | None = None) -> WormholeTensixDebug | None:
+        assert neo_id == self.trisc0.neo_id, "NEO ID must match the trisc0 NEO ID."
+        return WormholeTensixDebug(self.get_risc_debug(self.trisc0.risc_name, self.trisc0.neo_id))
+
     @cache
     def get_default_risc_debug(self, neo_id: int | None = None) -> RiscDebug:
         return self.get_risc_debug(self.brisc.risc_name, self.brisc.neo_id)
@@ -265,59 +280,69 @@ class WormholeFunctionalWorkerBlock(WormholeNocBlock):
                 MemoryMapBlockInfo(
                     "t0_gprs",
                     MemoryBlock(size=0x100, address=DeviceAddress(private_address=0xFFE00000)),
+                    safe_to_write=True,
                 ),
                 MemoryMapBlockInfo(
                     "t1_gprs",
                     MemoryBlock(size=0x100, address=DeviceAddress(private_address=0xFFE00100)),
+                    safe_to_write=True,
                 ),
                 MemoryMapBlockInfo(
                     "t2_gprs",
                     MemoryBlock(size=0x100, address=DeviceAddress(private_address=0xFFE00200)),
+                    safe_to_write=True,
                 ),
                 MemoryMapBlockInfo(
                     "t0_instruction_buffer",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE40000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "t1_instruction_buffer",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE50000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "t2_instruction_buffer",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE60000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "pcbuf0",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE80000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "pcbuf1",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE90000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "pcbuf2",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFEA0000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "mailboxes0",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC0000)),
+                    safe_to_read=False,
                 ),  # brisc
                 MemoryMapBlockInfo(
                     "mailboxes1",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC1000)),
+                    safe_to_read=False,
                 ),  # trisc0
                 MemoryMapBlockInfo(
                     "mailboxes2",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC2000)),
+                    safe_to_read=False,
                 ),  # trisc1
                 MemoryMapBlockInfo(
                     "mailboxes3",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC3000)),
+                    safe_to_read=False,
                 ),  # trisc2
-                MemoryMapBlockInfo(
-                    "config_regs",
-                    MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFEF0000)),
-                ),
+                MemoryMapBlockInfo("config_regs", self.config_regs, safe_to_write=True),
             ],
         )
 
@@ -340,43 +365,49 @@ class WormholeFunctionalWorkerBlock(WormholeNocBlock):
                 MemoryMapBlockInfo(
                     "t0_gprs",
                     MemoryBlock(size=0x100, address=DeviceAddress(private_address=0xFFE00000)),
+                    safe_to_write=True,
                 ),
                 MemoryMapBlockInfo(
                     "t0_instruction_buffer",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE40000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "pcbuf",
                     MemoryBlock(size=0x4, address=DeviceAddress(private_address=0xFFE80000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "ttsync",
                     MemoryBlock(size=0x1C, address=DeviceAddress(private_address=0xFFE80004)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "semaphores",
                     MemoryBlock(size=0xFFD0, address=DeviceAddress(private_address=0xFFE80020)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "mailboxes0",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC0000)),
+                    safe_to_read=False,
                 ),  # brisc
                 MemoryMapBlockInfo(
                     "mailboxes1",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC1000)),
+                    safe_to_read=False,
                 ),  # trisc0
                 MemoryMapBlockInfo(
                     "mailboxes2",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC2000)),
+                    safe_to_read=False,
                 ),  # trisc1
                 MemoryMapBlockInfo(
                     "mailboxes3",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC3000)),
+                    safe_to_read=False,
                 ),  # trisc2
-                MemoryMapBlockInfo(
-                    "config_regs",
-                    MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFEF0000)),
-                ),
+                MemoryMapBlockInfo("config_regs", self.config_regs, safe_to_write=True),
             ],
         )
 
@@ -399,43 +430,49 @@ class WormholeFunctionalWorkerBlock(WormholeNocBlock):
                 MemoryMapBlockInfo(
                     "t1_gprs",
                     MemoryBlock(size=0x100, address=DeviceAddress(private_address=0xFFE00000)),
+                    safe_to_write=True,
                 ),
                 MemoryMapBlockInfo(
                     "t1_instruction_buffer",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE40000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "pcbuf",
                     MemoryBlock(size=0x4, address=DeviceAddress(private_address=0xFFE80000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "ttsync",
                     MemoryBlock(size=0x1C, address=DeviceAddress(private_address=0xFFE80004)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "semaphores",
                     MemoryBlock(size=0xFFD0, address=DeviceAddress(private_address=0xFFE80020)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "mailboxes0",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC0000)),
+                    safe_to_read=False,
                 ),  # brisc
                 MemoryMapBlockInfo(
                     "mailboxes1",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC1000)),
+                    safe_to_read=False,
                 ),  # trisc0
                 MemoryMapBlockInfo(
                     "mailboxes2",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC2000)),
+                    safe_to_read=False,
                 ),  # trisc1
                 MemoryMapBlockInfo(
                     "mailboxes3",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC3000)),
+                    safe_to_read=False,
                 ),  # trisc2
-                MemoryMapBlockInfo(
-                    "config_regs",
-                    MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFEF0000)),
-                ),
+                MemoryMapBlockInfo("config_regs", self.config_regs, safe_to_write=True),
             ],
         )
 
@@ -458,43 +495,49 @@ class WormholeFunctionalWorkerBlock(WormholeNocBlock):
                 MemoryMapBlockInfo(
                     "t2_gprs",
                     MemoryBlock(size=0x100, address=DeviceAddress(private_address=0xFFE00000)),
+                    safe_to_write=True,
                 ),
                 MemoryMapBlockInfo(
                     "t2_instruction_buffer",
                     MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFE40000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "pcbuf",
                     MemoryBlock(size=0x4, address=DeviceAddress(private_address=0xFFE80000)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "ttsync",
                     MemoryBlock(size=0x1C, address=DeviceAddress(private_address=0xFFE80004)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "semaphores",
                     MemoryBlock(size=0xFFD0, address=DeviceAddress(private_address=0xFFE80020)),
+                    safe_to_read=False,
                 ),
                 MemoryMapBlockInfo(
                     "mailboxes0",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC0000)),
+                    safe_to_read=False,
                 ),  # brisc
                 MemoryMapBlockInfo(
                     "mailboxes1",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC1000)),
+                    safe_to_read=False,
                 ),  # trisc0
                 MemoryMapBlockInfo(
                     "mailboxes2",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC2000)),
+                    safe_to_read=False,
                 ),  # trisc1
                 MemoryMapBlockInfo(
                     "mailboxes3",
                     MemoryBlock(size=0x1000, address=DeviceAddress(private_address=0xFFEC3000)),
+                    safe_to_read=False,
                 ),  # trisc2
-                MemoryMapBlockInfo(
-                    "config_regs",
-                    MemoryBlock(size=0x10000, address=DeviceAddress(private_address=0xFFEF0000)),
-                ),
+                MemoryMapBlockInfo("config_regs", self.config_regs, safe_to_write=True),
             ],
         )
 
@@ -510,6 +553,6 @@ class WormholeFunctionalWorkerBlock(WormholeNocBlock):
                 MemoryMapBlockInfo("noc0_regs", self.noc0_regs),
                 MemoryMapBlockInfo("noc1_regs", self.noc1_regs),
                 MemoryMapBlockInfo("noc_overlay", self.noc_overlay),
-                MemoryMapBlockInfo("code_private_memory", self.ncrisc.code_private_memory),  # type: ignore[arg-type]
+                MemoryMapBlockInfo("code_private_memory", self.ncrisc.code_private_memory, safe_to_write=True),  # type: ignore[arg-type]
             ],
         )

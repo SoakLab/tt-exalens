@@ -1,10 +1,10 @@
 # tt-exalens on Windows
 
 tt-exalens is Tenstorrent's low-level debugger: it reads and writes the memory and registers of a card, loads programs
-into its RISC-V cores and stops them at breakpoints. The tests of [TT-LLK](https://github.com/luxlith/tt-metal/tree/p150-windows/tt_metal/tt-llk)
+into its RISC-V cores and stops them at breakpoints. The tests of [TT-LLK](https://github.com/SoakLab/tt-metal/tree/p150-windows/tt_metal/tt-llk)
 are built on it.
 
-This branch is the port of **tt-exalens 0.4.4 to Windows 11, for the [tt-wind](https://github.com/luxlith/tt-wind)
+This branch is the port of **tt-exalens 0.4.4 to Windows 11, for the [tt-wind](https://github.com/SoakLab/tt-wind)
 driver**. A community project, not made or supported by Tenstorrent. [한국어](README.ko.md)
 
 - [Versions that belong together](#versions-that-belong-together)
@@ -25,8 +25,8 @@ keeps upstream's pairs, and `pip` checks them.
 | Part | Version | Needs |
 |---|---|---|
 | Card | Blackhole p150a, firmware 19.18 | |
-| [tt-wind](https://github.com/luxlith/tt-wind) (the driver, in place of Linux's tt-kmd) | 100.4.8.0 | Windows 11 |
-| [tt-umd](https://github.com/luxlith/tt-umd/tree/p100-p150) (talks to the driver) | 0.9.17+windows1 | tt-wind |
+| [tt-wind](https://github.com/SoakLab/tt-wind) (the driver, in place of Linux's tt-kmd) | 100.4.8.0 | Windows 11 |
+| [tt-umd](https://github.com/SoakLab/tt-umd/tree/p100-p150) (talks to the driver) | 0.9.17+windows1 | tt-wind |
 | **tt-exalens** | **0.4.4+windows1** | **tt-umd == 0.9.17** |
 | `tt-smi`, only to look at the card and restart it | from the setup program of tt-wind | nothing of the above but the driver, see below |
 | Python | 3.13, 64 bit | |
@@ -41,7 +41,7 @@ do not fit the tt-umd of this port.
 
 ## Install
 
-1. Install the driver with the setup program of [tt-wind](https://github.com/luxlith/tt-wind). `ttwind-info status` must
+1. Install the driver with the setup program of [tt-wind](https://github.com/SoakLab/tt-wind). `ttwind-info status` must
    show the card.
 2. Get the two wheels, `tt_umd-0.9.17+windows1-cp313-cp313-win_amd64.whl` and
    `tt_exalens-0.4.4+windows1-cp313-cp313-win_amd64.whl`, from the [releases](../../../releases), or [build](#build) them.
@@ -104,7 +104,7 @@ Windows too, except for what is listed [below](#what-does-not-work).
 Needs Visual Studio 2022 Build Tools with the C++ workload (its CMake and Ninja are used), Python 3.13 and Git.
 
 ```bat
-git clone -b windows https://github.com/luxlith/tt-exalens.git
+git clone -b windows https://github.com/SoakLab/tt-exalens.git
 cd tt-exalens
 windows\build.cmd "C:\Program Files\Python313\python.exe"
 "C:\Program Files\Python313\python.exe" windows\make_wheel.py wheels
@@ -112,7 +112,7 @@ windows\build.cmd "C:\Program Files\Python313\python.exe"
 
 CMake downloads libdwarf 2.3.1, ELFIO 3.12 and nanobind from GitHub, in the versions that upstream names. The first
 command makes `ttexalens\_native_ttexalens.pyd`, the second packs the wheel. The wheel of tt-umd is made in the same way
-in the [fork of tt-umd](https://github.com/luxlith/tt-umd/tree/p100-p150/windows).
+in the [fork of tt-umd](https://github.com/SoakLab/tt-umd/tree/p100-p150/windows).
 
 ## What has been tested
 
@@ -120,7 +120,7 @@ On one PC with one p150a (firmware 19.18, 120 cores, tt-wind 100.4.8.0, Windows 
 
 - Reading and writing of memory, loading of programs, starting and stopping of cores: through 2,123 tests of TT-LLK that ran
   on it. 2,111 passed. The 9 that failed and why are in the
-  [guide of TT-LLK](https://github.com/luxlith/tt-metal/tree/p150-windows/windows#what-has-been-tested). None of them is a
+  [guide of TT-LLK](https://github.com/SoakLab/tt-metal/tree/p150-windows/windows#what-has-been-tested). None of them is a
   fault of tt-exalens.
 - Reading of RISC-V programs (ELF and DWARF): symbols, sections and source lines of 9 programs, compared with the output of `nm`,
   `objdump` and `addr2line`. All equal.
@@ -150,6 +150,11 @@ Upstream's files stay as they are, apart from three:
 New, all in this folder: `ttexalens_windows.cmake` (settings for Microsoft's compiler, read by CMake without a change to
 upstream's CMake files), `include/cxxabi.h` (a stand-in for a header that this compiler lacks), `build.cmd`,
 `make_wheel.py`, and these pages.
+
+## Questions and problems
+
+Please [open an issue](https://github.com/SoakLab/tt-exalens/issues) in this repository, in English or Korean. Tenstorrent does not support this port. It helps to give
+the command, the whole error text and the versions of Windows, of the driver and of the packages.
 
 ## Licences
 

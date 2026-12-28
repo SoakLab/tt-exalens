@@ -2,10 +2,10 @@
 
 tt-exalens는 Tenstorrent가 만든 카드 점검 도구입니다. 카드의 메모리와 레지스터(카드 안의 설정값을 담는 자리)를 읽고
 쓰고, 카드 안의 작은 프로세서(RISC-V 코어)에 프로그램을 넣고, 원하는 자리에서 멈추게 할 수 있습니다.
-[TT-LLK](https://github.com/luxlith/tt-metal/tree/p150-windows/tt_metal/tt-llk)(카드의 계산 장치를 직접 다루는 코드)의
+[TT-LLK](https://github.com/SoakLab/tt-metal/tree/p150-windows/tt_metal/tt-llk)(카드의 계산 장치를 직접 다루는 코드)의
 시험도 이 도구로 돌아갑니다.
 
-이 브랜치는 **tt-exalens 0.4.4를 윈도우 11에서, [tt-wind](https://github.com/luxlith/tt-wind) 드라이버로 돌아가게
+이 브랜치는 **tt-exalens 0.4.4를 윈도우 11에서, [tt-wind](https://github.com/SoakLab/tt-wind) 드라이버로 돌아가게
 옮긴 것**입니다. 개인이 만든 것이고, Tenstorrent가 만들거나 지원하는 것이 아닙니다. [English](README.md)
 
 - [서로 맞는 버전](#서로-맞는-버전)
@@ -26,8 +26,8 @@ tt-exalens는 Tenstorrent가 만든 카드 점검 도구입니다. 카드의 메
 | 부품 | 버전 | 필요한 것 |
 |---|---|---|
 | 카드 | 블랙홀 p150a, 펌웨어 19.18 | |
-| [tt-wind](https://github.com/luxlith/tt-wind) (드라이버. 리눅스의 tt-kmd 자리) | 100.4.8.0 | 윈도우 11 |
-| [tt-umd](https://github.com/luxlith/tt-umd/tree/p100-p150) (드라이버와 이야기하는 라이브러리) | 0.9.17+windows1 | tt-wind |
+| [tt-wind](https://github.com/SoakLab/tt-wind) (드라이버. 리눅스의 tt-kmd 자리) | 100.4.8.0 | 윈도우 11 |
+| [tt-umd](https://github.com/SoakLab/tt-umd/tree/p100-p150) (드라이버와 이야기하는 라이브러리) | 0.9.17+windows1 | tt-wind |
 | **tt-exalens** | **0.4.4+windows1** | **tt-umd == 0.9.17** |
 | `tt-smi` (카드를 보고 다시 시작할 때만 씀) | tt-wind 설치 프로그램에 들어 있는 것 | 위의 것 중 드라이버만. 아래 설명 |
 | 파이썬 | 3.13, 64비트 | |
@@ -43,7 +43,7 @@ tt-exalens는 Tenstorrent가 만든 카드 점검 도구입니다. 카드의 메
 
 ## 설치
 
-1. [tt-wind](https://github.com/luxlith/tt-wind)의 설치 프로그램으로 드라이버를 설치합니다. `ttwind-info status`에
+1. [tt-wind](https://github.com/SoakLab/tt-wind)의 설치 프로그램으로 드라이버를 설치합니다. `ttwind-info status`에
    카드가 보여야 합니다.
 2. 설치 꾸러미 두 개, `tt_umd-0.9.17+windows1-cp313-cp313-win_amd64.whl`과
    `tt_exalens-0.4.4+windows1-cp313-cp313-win_amd64.whl`을 [릴리스](../../../releases)에서 받거나
@@ -108,7 +108,7 @@ with tt_umd.RobustMutex("CHIP_IN_USE_0_PCIe"):
 Visual Studio 2022 Build Tools(C++ 작업 묶음. 그 안의 CMake와 Ninja를 씁니다), 파이썬 3.13, Git이 필요합니다.
 
 ```bat
-git clone -b windows https://github.com/luxlith/tt-exalens.git
+git clone -b windows https://github.com/SoakLab/tt-exalens.git
 cd tt-exalens
 windows\build.cmd "C:\Program Files\Python313\python.exe"
 "C:\Program Files\Python313\python.exe" windows\make_wheel.py wheels
@@ -116,14 +116,14 @@ windows\build.cmd "C:\Program Files\Python313\python.exe"
 
 CMake가 libdwarf 2.3.1, ELFIO 3.12, nanobind를 원본이 정한 버전으로 GitHub에서 받습니다. `build.cmd`가
 `ttexalens\_native_ttexalens.pyd`를 만들고, `make_wheel.py`가 설치 꾸러미로 묶습니다. tt-umd의 꾸러미는
-[tt-umd 포크](https://github.com/luxlith/tt-umd/tree/p100-p150/windows)에서 같은 방법으로 만듭니다.
+[tt-umd 포크](https://github.com/SoakLab/tt-umd/tree/p100-p150/windows)에서 같은 방법으로 만듭니다.
 
 ## 확인한 것
 
 PC 한 대, p150a 한 장에서 확인했습니다(펌웨어 19.18, 코어 120개, tt-wind 100.4.8.0, 윈도우 11).
 
 - 메모리 읽기와 쓰기, 프로그램 넣기, 코어 켜고 끄기: 이 위에서 도는 TT-LLK 시험 2,123개로 확인했습니다. 2,111개가 통과했고, 실패한
-  9개와 그 까닭은 [TT-LLK 안내](https://github.com/luxlith/tt-metal/blob/p150-windows/windows/README.ko.md#시험한-것)에 있습니다.
+  9개와 그 까닭은 [TT-LLK 안내](https://github.com/SoakLab/tt-metal/blob/p150-windows/windows/README.ko.md#시험한-것)에 있습니다.
   tt-exalens 때문에 실패한 것은 없습니다.
 - RISC-V 프로그램 파일(ELF, DWARF) 읽기: 프로그램 9개의 이름표, 구역, 소스 줄 번호를 `nm`, `objdump`, `addr2line`의 답과 견주었고 모두
   같았습니다.
@@ -153,6 +153,11 @@ PC 한 대, p150a 한 장에서 확인했습니다(펌웨어 19.18, 코어 120�
 새로 넣은 것은 모두 이 폴더에 있습니다. `ttexalens_windows.cmake`(마이크로소프트 컴파일러용 설정. 원본의 CMake 파일은
 고치지 않습니다), `include/cxxabi.h`(이 컴파일러에 없는 헤더를 대신하는 것), `build.cmd`, `make_wheel.py`, 그리고 이
 안내문입니다.
+
+## 묻거나 알리기
+
+이 저장소의 [이슈](https://github.com/SoakLab/tt-exalens/issues)에 한국어나 영어로 남겨 주세요. Tenstorrent는 이 윈도우판을 지원하지 않습니다. 실행한 명령, 오류 글 전체,
+윈도우와 드라이버와 꾸러미의 버전을 함께 적어 주시면 도움이 됩니다.
 
 ## 라이선스
 

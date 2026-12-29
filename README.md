@@ -1,10 +1,10 @@
 > [!IMPORTANT]
-> **This is the Windows port of tt-exalens 0.4.4, for the [tt-wind](https://github.com/SoakLab/tt-wind) driver**
+> **This is the Windows port of tt-exalens 0.4.6, for the [tt-wind](https://github.com/SoakLab/tt-wind) driver**
 > (Windows 11, Blackhole p150a). A community project, not made or supported by Tenstorrent.
 >
 > - **Start here: [windows/README.md](windows/README.md)** (install, use, what was tested, what does not work) ·
 >   [한국어 안내](windows/README.ko.md)
-> - It needs [tt-umd 0.9.17 for Windows](https://github.com/SoakLab/tt-umd/tree/p100-p150). The version on PyPI is for
+> - It needs [tt-umd 0.9.20 for Windows](https://github.com/SoakLab/tt-umd/tree/p100-p150). The version on PyPI is for
 >   Linux only.
 > - Not sure which of the Windows ports you need? [Which parts you need](https://github.com/SoakLab/tt-wind/blob/p100-p150/docs/which.md) · [무엇이 필요한가요](https://github.com/SoakLab/tt-wind/blob/p100-p150/docs/which.ko.md)
 > - Questions and problems with the Windows port: [open an issue here](https://github.com/SoakLab/tt-exalens/issues), not at Tenstorrent.

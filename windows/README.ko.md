@@ -5,7 +5,7 @@ tt-exalens는 Tenstorrent가 만든 카드 점검 도구입니다. 카드의 메
 [TT-LLK](https://github.com/SoakLab/tt-metal/tree/p150-windows/tt_metal/tt-llk)(카드의 계산 장치를 직접 다루는 코드)의
 시험도 이 도구로 돌아갑니다.
 
-이 브랜치는 **tt-exalens 0.4.4를 윈도우 11에서, [tt-wind](https://github.com/SoakLab/tt-wind) 드라이버로 돌아가게
+이 브랜치는 **tt-exalens 0.4.6을 윈도우 11에서, [tt-wind](https://github.com/SoakLab/tt-wind) 드라이버로 돌아가게
 옮긴 것**입니다. 개인이 만든 것이고, Tenstorrent가 만들거나 지원하는 것이 아닙니다. [English](README.md)
 
 - [서로 맞는 버전](#서로-맞는-버전)
@@ -28,34 +28,34 @@ tt-exalens는 Tenstorrent가 만든 카드 점검 도구입니다. 카드의 메
 | 부품 | 버전 | 필요한 것 |
 |---|---|---|
 | 카드 | 블랙홀 p150a, 펌웨어 19.18 | |
-| [tt-wind](https://github.com/SoakLab/tt-wind) (드라이버. 리눅스의 tt-kmd 자리) | 100.4.8.0 | 윈도우 11 |
-| [tt-umd](https://github.com/SoakLab/tt-umd/tree/p100-p150) (드라이버와 이야기하는 라이브러리) | 0.9.17+windows1 | tt-wind |
-| **tt-exalens** | **0.4.4+windows1** | **tt-umd == 0.9.17** |
+| [tt-wind](https://github.com/SoakLab/tt-wind) (드라이버. 리눅스의 tt-kmd 자리) | 100.4.11.0 | 윈도우 11 |
+| [tt-umd](https://github.com/SoakLab/tt-umd/tree/p100-p150) (드라이버와 이야기하는 라이브러리) | 0.9.20+windows1 | tt-wind |
+| **tt-exalens** | **0.4.6+windows1** | **tt-umd == 0.9.20** |
 | `tt-smi` (카드를 보고 다시 시작할 때만 씀) | tt-wind 설치 프로그램에 들어 있는 것 | 위의 것 중 드라이버만. 아래 설명 |
 | 파이썬 | 3.13, 64비트 | |
 
-`+windows1`은 윈도우로 옮긴 판이라는 표시입니다. `tt-umd==0.9.17`이라는 요구는 이 표시가 붙은 것도 맞는 버전으로
+`+windows1`은 윈도우로 옮긴 판이라는 표시입니다. `tt-umd==0.9.20`이라는 요구는 이 표시가 붙은 것도 맞는 버전으로
 봅니다([파이썬 버전 규칙](https://peps.python.org/pep-0440/#version-matching)).
 
 파이썬 환경에 PyPI의 `tt-smi`를 함께 깔지 마세요. 그것은 자기에게 맞는 tt-umd 버전을 따로 요구합니다. tt-wind의 설치
 프로그램에 든 `tt-smi`는 따로 도는 프로그램이라 파이썬 꾸러미의 버전과 부딪치지 않습니다.
 
-더 새로운 tt-exalens는 더 새로운 tt-umd를 요구하고(0.4.5는 0.9.19, 0.4.6은 0.9.20), 0.4.1은 0.9.12를 요구합니다.
-이것들은 여기의 tt-umd와 맞지 않습니다.
+다른 버전의 tt-exalens는 다른 tt-umd를 요구합니다(0.4.4는 0.9.17, 0.4.5는 0.9.19). 윈도우용 0.4.4와 0.9.17의 짝도 릴리스에
+그대로 있습니다.
 
 ## 설치
 
 1. [tt-wind](https://github.com/SoakLab/tt-wind)의 설치 프로그램으로 드라이버를 설치합니다. `ttwind-info status`에
    카드가 보여야 합니다.
-2. 설치 꾸러미 두 개, `tt_umd-0.9.17+windows1-cp313-cp313-win_amd64.whl`과
-   `tt_exalens-0.4.4+windows1-cp313-cp313-win_amd64.whl`을 [릴리스](../../../releases)에서 받거나
+2. 설치 꾸러미 두 개, `tt_umd-0.9.20+windows1-cp313-cp313-win_amd64.whl`과
+   `tt_exalens-0.4.6+windows1-cp313-cp313-win_amd64.whl`을 [릴리스](../../../releases)에서 받거나
    [직접 만듭니다](#직접-빌드하기).
 3. 꾸러미가 있는 폴더에서 다음을 실행합니다.
 
    ```bat
    py -3.13 -m venv venv
    venv\Scripts\activate
-   pip install --find-links . "tt-umd==0.9.17+windows1" "tt-exalens==0.4.4+windows1"
+   pip install --find-links . "tt-umd==0.9.20+windows1" "tt-exalens==0.4.6+windows1"
    pip check
    ```
 
@@ -122,10 +122,10 @@ CMake가 libdwarf 2.3.1, ELFIO 3.12, nanobind를 원본이 정한 버전으로 G
 
 ## 확인한 것
 
-PC 한 대, p150a 한 장에서 확인했습니다(펌웨어 19.18, 코어 120개, tt-wind 100.4.8.0, 윈도우 11).
+PC 한 대, p150a 한 장에서 확인했습니다(펌웨어 19.18, 코어 120개, tt-wind 100.4.11.0, 윈도우 11).
 
-- 메모리 읽기와 쓰기, 프로그램 넣기, 코어 켜고 끄기: 이 위에서 도는 TT-LLK 시험 2,123개로 확인했습니다. 2,111개가 통과했고, 실패한
-  9개와 그 까닭은 [TT-LLK 안내](https://github.com/SoakLab/tt-metal/blob/p150-windows/windows/README.ko.md#시험한-것)에 있습니다.
+- 메모리 읽기와 쓰기, 프로그램 넣기, 코어 켜고 끄기: 이 위에서 도는 TT-LLK 시험 1,251개로 확인했습니다. 1,141개가 통과했고 108개는
+  건너뛰었습니다. 실패한 2개(하나는 원본도 실패로 예상한 것)와 그 까닭은 [TT-LLK 안내](https://github.com/SoakLab/tt-metal/blob/p150-windows/windows/README.ko.md#시험한-것)에 있습니다.
   tt-exalens 때문에 실패한 것은 없습니다.
 - RISC-V 프로그램 파일(ELF, DWARF) 읽기: 프로그램 9개의 이름표, 구역, 소스 줄 번호를 `nm`, `objdump`, `addr2line`의 답과 견주었고 모두
   같았습니다.

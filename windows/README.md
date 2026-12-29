@@ -4,7 +4,7 @@ tt-exalens is Tenstorrent's low-level debugger: it reads and writes the memory a
 into its RISC-V cores and stops them at breakpoints. The tests of [TT-LLK](https://github.com/SoakLab/tt-metal/tree/p150-windows/tt_metal/tt-llk)
 are built on it.
 
-This branch is the port of **tt-exalens 0.4.4 to Windows 11, for the [tt-wind](https://github.com/SoakLab/tt-wind)
+This branch is the port of **tt-exalens 0.4.6 to Windows 11, for the [tt-wind](https://github.com/SoakLab/tt-wind)
 driver**. A community project, not made or supported by Tenstorrent. [한국어](README.ko.md)
 
 - [Versions that belong together](#versions-that-belong-together)
@@ -27,32 +27,32 @@ keeps upstream's pairs, and `pip` checks them.
 | Part | Version | Needs |
 |---|---|---|
 | Card | Blackhole p150a, firmware 19.18 | |
-| [tt-wind](https://github.com/SoakLab/tt-wind) (the driver, in place of Linux's tt-kmd) | 100.4.8.0 | Windows 11 |
-| [tt-umd](https://github.com/SoakLab/tt-umd/tree/p100-p150) (talks to the driver) | 0.9.17+windows1 | tt-wind |
-| **tt-exalens** | **0.4.4+windows1** | **tt-umd == 0.9.17** |
+| [tt-wind](https://github.com/SoakLab/tt-wind) (the driver, in place of Linux's tt-kmd) | 100.4.11.0 | Windows 11 |
+| [tt-umd](https://github.com/SoakLab/tt-umd/tree/p100-p150) (talks to the driver) | 0.9.20+windows1 | tt-wind |
+| **tt-exalens** | **0.4.6+windows1** | **tt-umd == 0.9.20** |
 | `tt-smi`, only to look at the card and restart it | from the setup program of tt-wind | nothing of the above but the driver, see below |
 | Python | 3.13, 64 bit | |
 
-`+windows1` marks the port. A requirement such as `tt-umd==0.9.17` accepts it ([PEP 440](https://peps.python.org/pep-0440/#version-matching)).
+`+windows1` marks the port. A requirement such as `tt-umd==0.9.20` accepts it ([PEP 440](https://peps.python.org/pep-0440/#version-matching)).
 
 Leave the `tt-smi` of PyPI out of the Python environment: it asks for a tt-umd of its own. The one that the setup program
 of tt-wind installs is a program by itself and cannot clash with the Python packages.
 
-Newer releases of tt-exalens need a newer tt-umd (0.4.5 needs 0.9.19, 0.4.6 needs 0.9.20), and 0.4.1 needs 0.9.12. They
-do not fit the tt-umd of this port.
+Other releases of tt-exalens need another tt-umd (0.4.4 needs 0.9.17, 0.4.5 needs 0.9.19). The pair of 0.4.4 and 0.9.17 for
+Windows is still in the releases.
 
 ## Install
 
 1. Install the driver with the setup program of [tt-wind](https://github.com/SoakLab/tt-wind). `ttwind-info status` must
    show the card.
-2. Get the two wheels, `tt_umd-0.9.17+windows1-cp313-cp313-win_amd64.whl` and
-   `tt_exalens-0.4.4+windows1-cp313-cp313-win_amd64.whl`, from the [releases](../../../releases), or [build](#build) them.
+2. Get the two wheels, `tt_umd-0.9.20+windows1-cp313-cp313-win_amd64.whl` and
+   `tt_exalens-0.4.6+windows1-cp313-cp313-win_amd64.whl`, from the [releases](../../../releases), or [build](#build) them.
 3. In the folder with the wheels:
 
    ```bat
    py -3.13 -m venv venv
    venv\Scripts\activate
-   pip install --find-links . "tt-umd==0.9.17+windows1" "tt-exalens==0.4.4+windows1"
+   pip install --find-links . "tt-umd==0.9.20+windows1" "tt-exalens==0.4.6+windows1"
    pip check
    ```
 
@@ -118,11 +118,11 @@ in the [fork of tt-umd](https://github.com/SoakLab/tt-umd/tree/p100-p150/windows
 
 ## What has been tested
 
-On one PC with one p150a (firmware 19.18, 120 cores, tt-wind 100.4.8.0, Windows 11):
+On one PC with one p150a (firmware 19.18, 120 cores, tt-wind 100.4.11.0, Windows 11):
 
-- Reading and writing of memory, loading of programs, starting and stopping of cores: through 2,123 tests of TT-LLK that ran
-  on it. 2,111 passed. The 9 that failed and why are in the
-  [guide of TT-LLK](https://github.com/SoakLab/tt-metal/tree/p150-windows/windows#what-has-been-tested). None of them is a
+- Reading and writing of memory, loading of programs, starting and stopping of cores: through 1,251 tests of TT-LLK that ran
+  on it. 1,141 passed, 108 were skipped. The 2 that failed, one of them as upstream expects, and why are in the
+  [guide of TT-LLK](https://github.com/SoakLab/tt-metal/tree/p150-windows/windows#what-has-been-tested). Neither is a
   fault of tt-exalens.
 - Reading of RISC-V programs (ELF and DWARF): symbols, sections and source lines of 9 programs, compared with the output of `nm`,
   `objdump` and `addr2line`. All equal.
